@@ -37,8 +37,6 @@ const getOssServerOrigins = (): string[] => {
   }
 };
 
-type CaptchaCsp = { type: CaptchaType; endpoint?: string };
-
 type SecurityHeaderSettings = {
   readonly basicSecurityHeaderSettings: HelmetOptions;
   readonly consoleSecurityHeaderSettings: HelmetOptions;
@@ -46,7 +44,8 @@ type SecurityHeaderSettings = {
   readonly defaultExperienceSecurityHeaderSettings: HelmetOptions;
   readonly getExperienceSecurityHeaderSettings: (
     customUiCsp?: CustomUiCsp,
-    captcha?: CaptchaCsp,
+    capEndpoint?: string,
+    isGeetest?: boolean,
     crossOriginOpenerPolicy?: CrossOriginOpenerPolicy
   ) => HelmetOptions;
 };
@@ -54,6 +53,13 @@ type SecurityHeaderSettings = {
 const appendCustomSources = (sources: string[], customSources: string[] = []) => [
   ...new Set([...sources, ...customSources]),
 ];
+
+// GeekAuth: origins allowed to embed the account center in an iframe
+// (comma-separated, e.g. ACCOUNT_FRAME_ANCESTORS=https://nav.example.com)
+const accountFrameAncestors = (process.env.ACCOUNT_FRAME_ANCESTORS ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 const createSecurityHeaderSettings = (tenantId: string): SecurityHeaderSettings => {
   const { isProduction, isCloud, urlSet, adminUrlSet, cloudUrlSet } = EnvSet.values;
@@ -193,17 +199,23 @@ const createSecurityHeaderSettings = (tenantId: string): SecurityHeaderSettings 
 
   /**
    * @param customUiCsp Extra sources for the Bring your UI assets.
-   * @param captcha Cap and FCaptcha both use blob workers, but only Cap needs WebAssembly and
-   * dynamic script evaluation for its instrumentation challenge. GeeTest loads its SDK remotely.
+   * @param capEndpoint The Cap Standalone endpoint if Cap is the configured captcha provider. The
+   * Cap widget calls the instance directly, solves the proof-of-work in `blob:` workers with
+   * WebAssembly, and runs the instance's instrumentation challenge (which evaluates scripts to
+   * fingerprint the browser) in a sandboxed `srcdoc` iframe that inherits this policy. These
+   * sources are only allowed while Cap is configured.
+   * @param isGeetest Whether GeeTest is the configured captcha provider. The GeeTest widget loads
+   * its SDK and challenge from GeeTest-owned hosts, so they are only allowed while GeeTest is
+   * configured.
    * @param crossOriginOpenerPolicy The Cross-Origin-Opener-Policy for the Bring your UI assets.
    */
   const getExperienceSecurityHeaderSettings = (
     customUiCsp: CustomUiCsp = {},
-    captcha?: CaptchaCsp,
+    capEndpoint?: string,
+    isGeetest?: boolean,
     crossOriginOpenerPolicy: CrossOriginOpenerPolicy = CrossOriginOpenerPolicy.UnsafeNone
   ) => {
-    const captchaOrigin = captcha?.endpoint && new URL(captcha.endpoint).origin;
-    const isGeetest = captcha?.type === CaptchaType.Geetest;
+    const capOrigin = capEndpoint && new URL(capEndpoint).origin;
 
     // @ts-expect-error: helmet typings has lots of {A?: T, B?: never} | {A?: never, B?: T} options definitions. Optional settings type can not inferred correctly.
     const settings: HelmetOptions = {
@@ -225,9 +237,7 @@ const createSecurityHeaderSettings = (tenantId: string): SecurityHeaderSettings 
           scriptSrc: appendCustomSources(
             [
               ...experienceScriptSource,
-              ...conditionalArray(
-                captcha?.type === CaptchaType.Cap && ["'wasm-unsafe-eval'", "'unsafe-eval'"]
-              ),
+              ...conditionalArray(capOrigin && ["'wasm-unsafe-eval'", "'unsafe-eval'"]),
               ...conditionalArray(isGeetest && geetestScriptSources),
             ],
             customUiCsp.scriptSrc
@@ -236,12 +246,12 @@ const createSecurityHeaderSettings = (tenantId: string): SecurityHeaderSettings 
           connectSrc: appendCustomSources(
             [
               ...experienceConnectSource,
-              ...conditionalArray(captchaOrigin),
+              ...conditionalArray(capOrigin),
               ...conditionalArray(isGeetest && geetestConnectSources),
             ],
             customUiCsp.connectSrc
           ),
-          ...(captchaOrigin && { workerSrc: ["'self'", 'blob:'] }),
+          ...(capOrigin && { workerSrc: ["'self'", 'blob:'] }),
           // WARNING (high risk): Need to allow self-hosted terms of use page loaded in an iframe
           frameSrc: ["'self'", 'https:', gsiOrigin],
           // Allow being loaded by console preview iframe
@@ -276,6 +286,7 @@ const createSecurityHeaderSettings = (tenantId: string): SecurityHeaderSettings 
         scriptSrcAttr: ["'unsafe-inline'"],
         connectSrc: ["'self'", tenantEndpointOrigin, ...developmentOrigins],
         frameSrc: ["'self'"],
+        frameAncestors: ["'self'", ...accountFrameAncestors],
       },
     },
   };
@@ -338,19 +349,23 @@ export const koaExperienceSecurityHeaders = <StateT, ContextT, ResponseBodyT>(
     const { req, res } = ctx;
     const [
       { customUiAssets, customUiCsp, crossOriginOpenerPolicy, captchaPolicy },
-      configuredCaptcha,
+      configuredCapEndpoint,
+      configuredCaptchaType,
     ] = await Promise.all([
       queries.signInExperiences.findDefaultSignInExperience(),
-      queries.captchaProviders.findCaptchaCsp(),
+      queries.captchaProviders.findCapEndpoint(),
+      queries.captchaProviders.findCaptchaProviderType(),
     ]);
     // Captcha assets are only loaded when CAPTCHA is enabled, so only relax the CSP in that case
-    const captcha = captchaPolicy.enabled ? configuredCaptcha : null;
+    const capEndpoint = captchaPolicy.enabled ? configuredCapEndpoint : null;
+    const isGeetest = captchaPolicy.enabled && configuredCaptchaType === CaptchaType.Geetest;
 
     await helmetPromise(
-      (customUiAssets ?? captcha)
+      (customUiAssets ?? capEndpoint ?? isGeetest)
         ? getExperienceSecurityHeaderSettings(
             conditional(customUiAssets && customUiCsp),
-            captcha ?? undefined,
+            capEndpoint ?? undefined,
+            isGeetest,
             conditional(customUiAssets && crossOriginOpenerPolicy)
           )
         : defaultExperienceSecurityHeaderSettings,
