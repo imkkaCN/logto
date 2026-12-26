@@ -234,11 +234,6 @@ export const createSignInExperienceLibrary = (
     };
   };
 
-  const isHideLogtoBrandingGrantedByLicense = async () => {
-    const { quota } = await subscription.getSelfHostedSubscription();
-    return quota.hideLogtoBranding;
-  };
-
   const getFullSignInExperience = async ({
     locale,
     organizationId,
@@ -352,9 +347,9 @@ export const createSignInExperienceLibrary = (
      * setting is written. Mask it here as well, so the branding comes back once the license expires
      * or is removed, and a saved value applies again if the license is reinstalled.
      */
-    const hideLogtoBranding =
-      publicSignInExperience.hideLogtoBranding &&
-      (EnvSet.values.isCloud || (await isHideLogtoBrandingGrantedByLicense()));
+    // GeekAuth fork: the signature is our own branding, no license entitlement
+    // is needed to show or hide it; respect the saved setting as-is.
+    const hideLogtoBranding = publicSignInExperience.hideLogtoBranding;
 
     return {
       ...publicSignInExperience,
