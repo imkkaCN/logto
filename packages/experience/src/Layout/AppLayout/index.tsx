@@ -7,7 +7,7 @@ import usePlatform from '@/hooks/use-platform';
 import LogtoSignature from '@/shared/components/LogtoSignature';
 import { layoutClassNames } from '@/utils/consts';
 
-import CustomContent from './CustomContent';
+import GeekArt from './GeekArt';
 import styles from './index.module.scss';
 
 const AppLayout = () => {
@@ -18,7 +18,11 @@ const AppLayout = () => {
   return (
     <div className={styles.viewBox}>
       <div className={classNames(styles.container, layoutClassNames.pageContainer)}>
-        {!isMobile && <CustomContent className={layoutClassNames.customContent} />}
+        {!isMobile && (
+          <div className={styles.artWrap}>
+            <GeekArt />
+          </div>
+        )}
         <main className={classNames(styles.main, layoutClassNames.mainContent)}>
           <Outlet />
           {!hideLogtoBranding && (
