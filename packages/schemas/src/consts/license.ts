@@ -16,6 +16,13 @@ export enum LicenseEnv {
   NonProduction = 'non-production',
 }
 
+/** Whether the running build matches an official release build. */
+export enum BuildIntegrityStatus {
+  Official = 'official',
+  Unofficial = 'unofficial',
+  Modified = 'modified',
+}
+
 /** The plans a license key can grant. A Cloud-only plan is never a valid license `plan`. */
 export const selfHostedPlanIds = Object.freeze([
   ReservedPlanId.SelfHostedPro,
