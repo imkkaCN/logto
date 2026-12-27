@@ -104,10 +104,10 @@ describe('licensePayloadGuard', () => {
 });
 
 describe('ossDefaultQuota', () => {
-  it('locks every feature and caps SAML applications at 3', () => {
+  it('unlocks custom UI and caps SAML applications at 3', () => {
     expect(ossDefaultQuota).toStrictEqual({
       hideLogtoBranding: false,
-      bringYourUi: false,
+      bringYourUi: true,
       idpInitiatedSso: false,
       consoleCollaboration: false,
       mandatoryMfa: false,

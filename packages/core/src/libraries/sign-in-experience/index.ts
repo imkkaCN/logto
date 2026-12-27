@@ -6,6 +6,7 @@ import type {
   ForgotPasswordMethods,
   FullSignInExperience,
   LanguageInfo,
+  PartialColor,
   SignInExperience,
   SsoConnectorMetadata,
   SupportedSsoConnector,
@@ -27,12 +28,6 @@ import assertThat from '#src/utils/assert-that.js';
 import { isKeyOfI18nPhrases } from '#src/utils/translation.js';
 
 import type { LogtoConnector } from '../../utils/connectors/types.js';
-
-import {
-  buildApplicationSignInExperienceOverride,
-  type SignInExperienceOverride,
-} from './application.js';
-import { type CaptchaRequestContext, resolveCaptchaProvider } from './captcha.js';
 
 export * from './sign-up.js';
 export * from './sign-in.js';
@@ -57,6 +52,8 @@ export const getForgotPasswordAvailability = (
     phone: methods.includes(ForgotPasswordMethod.PhoneVerificationCode) && hasSmsConnector,
   };
 };
+
+type SignInExperienceOverride = Partial<Omit<SignInExperience, 'color'> & { color: PartialColor }>;
 
 /**
  * Build the SSO connector data exposed to the experience client. Tenant branding is only included
@@ -190,7 +187,7 @@ export const createSignInExperienceLibrary = (
     };
   };
 
-  /** Get the app-level sign-in experience overrides if it is not a third-party app. */
+  /** Get the branding and color from the app sign-in experience if it is not a third-party app. */
   const findApplicationSignInExperience = async (
     appId?: string
   ): Promise<SignInExperienceOverride> => {
@@ -198,9 +195,19 @@ export const createSignInExperienceLibrary = (
       return {};
     }
 
-    return buildApplicationSignInExperienceOverride(
-      await safeFindSignInExperienceByApplicationId(appId)
-    );
+    const found = await safeFindSignInExperienceByApplicationId(appId);
+
+    const { isThirdParty, branding, color, customCss } = found ?? {};
+
+    if (isThirdParty) {
+      return {};
+    }
+
+    return {
+      ...(branding && { branding }),
+      ...(color && { color }),
+      ...(customCss && { customCss }),
+    };
   };
 
   /**
@@ -209,14 +216,13 @@ export const createSignInExperienceLibrary = (
    *
    * @returns The public config of the captcha provider.
    */
-  const findCaptchaPublicConfig = async (ctx?: CaptchaRequestContext) => {
-    const storedProvider = await findCaptchaProvider();
+  const findCaptchaPublicConfig = async () => {
+    const provider = await findCaptchaProvider();
 
-    if (!storedProvider) {
+    if (!provider) {
       return;
     }
 
-    const provider = await resolveCaptchaProvider(storedProvider, ctx);
     const { type, siteKey } = provider.config;
 
     return {
@@ -228,7 +234,7 @@ export const createSignInExperienceLibrary = (
       ...(type === 'RecaptchaEnterprise' &&
         'mode' in provider.config &&
         provider.config.mode && { mode: provider.config.mode }),
-      ...('endpoint' in provider.config && { endpoint: provider.config.endpoint }),
+      ...(type === 'Cap' && { endpoint: provider.config.endpoint }),
       ...(type === 'FriendlyCaptcha' &&
         provider.config.apiEndpoint && { apiEndpoint: provider.config.apiEndpoint }),
     };
@@ -238,12 +244,10 @@ export const createSignInExperienceLibrary = (
     locale,
     organizationId,
     appId,
-    ctx,
   }: {
     locale: string;
     organizationId?: string;
     appId?: string;
-    ctx?: CaptchaRequestContext;
   }): Promise<FullSignInExperience> => {
     const [
       signInExperience,
@@ -269,8 +273,16 @@ export const createSignInExperienceLibrary = (
     const socialConnectors = signInExperience.socialSignInConnectorTargets.reduce<
       ConnectorMetadata[]
     >((previous, connectorTarget) => {
+      // GeekAuth: connectors listed in ACCOUNT_BIND_CONNECTOR_IDS exist only
+      // for account-center identity linking (e.g. a second GitHub connector,
+      // since GitHub OAuth Apps allow a single callback URL) and must not
+      // show up as sign-in options.
+      const bindOnlyConnectorIds = new Set(
+        (process.env.ACCOUNT_BIND_CONNECTOR_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean)
+      );
       const connectors = logtoConnectors.filter(
-        ({ metadata: { target } }) => target === connectorTarget
+        ({ metadata: { target }, dbEntry: { id } }) =>
+          target === connectorTarget && !bindOnlyConnectorIds.has(id)
       );
 
       return [
@@ -304,6 +316,14 @@ export const createSignInExperienceLibrary = (
         clientId: googleConnectorConfig.data.clientId,
         connectorId: googleConnector.dbEntry.id,
       };
+    };
+
+    const getCaptchaConfig = async () => {
+      if (!signInExperience.captchaPolicy.enabled) {
+        return;
+      }
+
+      return findCaptchaPublicConfig();
     };
 
     /**
@@ -359,9 +379,7 @@ export const createSignInExperienceLibrary = (
       forgotPassword: getForgotPassword(),
       isDevelopmentTenant,
       googleOneTap: getGoogleOneTap(),
-      captchaConfig: signInExperience.captchaPolicy.enabled
-        ? await findCaptchaPublicConfig(ctx)
-        : undefined,
+      captchaConfig: await getCaptchaConfig(),
       customProfileFields: signUpCustomProfileFields,
       customProfileFieldCatalog: customProfileFields,
     };

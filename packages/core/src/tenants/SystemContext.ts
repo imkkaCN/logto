@@ -4,6 +4,7 @@ import {
   type StorageProviderData,
   hostnameProviderDataGuard,
   storageProviderDataGuard,
+  StorageProvider,
   StorageProviderKey,
   type SystemKey,
   type ProtectedAppConfigProviderData,
@@ -39,6 +40,15 @@ export default class SystemContext {
           StorageProviderKey.ExperienceBlobsProvider,
           storageProviderDataGuard
         );
+
+        // GeekAuth: fall back to a local directory (mounted volume) for custom UI assets
+        // when no cloud storage provider is configured in the database.
+        if (!this.experienceBlobsProviderConfig && process.env.CUSTOM_UI_LOCAL_STORAGE_PATH) {
+          this.experienceBlobsProviderConfig = {
+            provider: StorageProvider.LocalStorage,
+            rootPath: process.env.CUSTOM_UI_LOCAL_STORAGE_PATH,
+          };
+        }
       })(),
       (async () => {
         this.experienceZipsProviderConfig = await this.loadConfig(

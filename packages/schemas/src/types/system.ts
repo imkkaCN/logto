@@ -28,6 +28,8 @@ export enum StorageProvider {
   AzureStorage = 'AzureStorage',
   S3Storage = 'S3Storage',
   GoogleStorage = 'GoogleStorage',
+  // GeekAuth: local filesystem storage for self-hosted deployments.
+  LocalStorage = 'LocalStorage',
 }
 
 const basicConfig = {
@@ -58,6 +60,11 @@ export const storageProviderDataGuard = z.discriminatedUnion('provider', [
     projectId: z.string(),
     keyFilename: z.string(),
     bucketName: z.string(),
+    ...basicConfig,
+  }),
+  z.object({
+    provider: z.literal(StorageProvider.LocalStorage),
+    rootPath: z.string(),
     ...basicConfig,
   }),
 ]);
