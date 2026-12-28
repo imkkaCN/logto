@@ -21,7 +21,7 @@ const LogtoSignature = ({ className }: Props) => (
       rel="noopener"
       target="_blank"
     >
-      <span className={styles.text}>GeekAuth · 极客探索栈</span>
+      <span className={styles.text}>GeekAuth · IMKKA</span>
     </a>
   </div>
 );

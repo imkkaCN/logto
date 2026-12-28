@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import faviconIcon from '@/assets/geek/favicon.ico';
 import iconIcon from '@/assets/geek/icon.ico';
 import ipIcon from '@/assets/geek/ip.ico';
+import blogLogo from '@/assets/geek/blog.png';
 import navLogo from '@/assets/geek/nav.png';
 import qrIcon from '@/assets/geek/qr.ico';
 import simIcon from '@/assets/geek/sim.svg';
@@ -33,13 +34,13 @@ const variants: Record<string, Variant> = {
   },
   blog: {
     key: 'blog',
-    title: '极客探索栈',
+    title: 'GeekBlog',
     subtitle: '每日折腾记录',
-    hero: navLogo,
+    hero: blogLogo,
   },
   default: {
     key: 'default',
-    title: '极客探索栈',
+    title: 'GeekBlog',
     subtitle: '一个账号，畅行所有服务',
     hero: navLogo,
   },
@@ -60,7 +61,7 @@ const services = [
   ['GeekQR', 'https://qr.imkka.cn/', qrIcon],
   ['GeekFavicon', 'https://favicon.imkka.cn/', faviconIcon],
   ['GeekIcon', 'https://icon.imkka.cn/', iconIcon],
-  ['博客', 'https://blog.imkka.cn/', navLogo],
+  ['GeekBlog', 'https://blog.imkka.cn/', blogLogo],
 ] as const;
 
 // 主视觉周围漂浮的小图标卡（纯图形，无文字）
@@ -92,7 +93,7 @@ const GeekArt = () => {
       <div className={styles.glow} />
       <div className={styles.head}>
         <img src={navLogo} alt="" />
-        <span>极客探索栈</span>
+        <span>IMKKA</span>
         <span className={styles.live}>
           <i />
         </span>
@@ -130,7 +131,7 @@ const GeekArt = () => {
           </a>
         ))}
       </nav>
-      <p className={styles.copy}>© 2026 极客探索栈 · GeekAuth</p>
+      <p className={styles.copy}>© 2026 IMKKA · GeekAuth</p>
     </div>
   );
 };
